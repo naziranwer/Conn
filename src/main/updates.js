@@ -108,7 +108,8 @@ function installKind() {
   try { packaged = require('electron').app.isPackaged; } catch {}
   if (!packaged) return 'dev';
   if (process.platform === 'darwin') return 'dmg';
-  if (process.platform === 'win32') return 'nsis';
+  // The Store updates its own copy, so that one never looks for a newer Conn.
+  if (process.platform === 'win32') return process.windowsStore ? 'store' : 'nsis';
   // install.sh unpacks the AppImage into /opt (or ~/.local) and leaves this
   // marker behind. Without it this copy would look like a .deb and try to
   // update itself with a package manager the machine does not have.
@@ -286,7 +287,9 @@ class Updates extends EventEmitter {
   // rather than read from a cache that the previous version may have written.
   snapshot() {
     const current = currentVersion();
-    const latest = this.cache.app?.latest || null;
+    // An ordinary install beside the Store copy shares this cache, and what it
+    // found is not for the Store copy.
+    const latest = (installKind() !== 'store' && this.cache.app?.latest) || null;
     return {
       app: { ...this.cache.app, current, latest, behind: !!latest && compareVersions(latest, current) > 0 },
       claude: this.claudeFor(),
@@ -368,6 +371,7 @@ class Updates extends EventEmitter {
   async #checkApp() {
     const current = currentVersion();
     const kind = installKind();
+    if (kind === 'store') return { value: { current, latest: null }, error: null };
     const slug = repoSlug();
     if (!slug) {
       return { value: { current, latest: null }, error: 'No repository is set in package.json.' };
