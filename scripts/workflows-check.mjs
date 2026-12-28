@@ -7,7 +7,9 @@ import { fileURLToPath } from 'node:url';
 import * as yaml from 'js-yaml';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const FILES = [path.join(ROOT, '.github', 'workflows', 'release.yml'), path.join(ROOT, '.github', 'workflows', 'android-release.yml')];
+const FILES = [path.join(ROOT, '.github', 'workflows', 'release.yml'), path.join(ROOT, '.github', 'workflows', 'android-release.yml'), path.join(ROOT, '.github', 'workflows', 'store.yml')];
+// Builds and tests only. A person uploads the package to the Store.
+const PUBLISHES_NOTHING = ['store.yml'];
 const BUILDS = /\bnpm (ci|install|run)\b|\bnpx\b|gradlew|electron-builder/;
 const pass = (name) => console.log(`PASS ${name}`);
 
@@ -24,10 +26,11 @@ for (const full of FILES) {
   const { permissions, jobs } = yaml.load(text);
   assert.deepEqual(permissions, { contents: 'read' }, file);
   const writers = Object.entries(jobs).filter(([, j]) => Object.values(j.permissions || {}).includes('write'));
-  assert.deepEqual(writers.map(([name]) => name), ['publish'], `${file}: jobs that can write`);
-  assert.ok(!jobs.publish.steps.some((s) => BUILDS.test(s.run || '')), `${file}: the job that can write also builds`);
+  const publishes = !PUBLISHES_NOTHING.includes(file);
+  assert.deepEqual(writers.map(([name]) => name), publishes ? ['publish'] : [], `${file}: jobs that can write`);
+  if (publishes) assert.ok(!jobs.publish.steps.some((s) => BUILDS.test(s.run || '')), `${file}: the job that can write also builds`);
   assert.ok(Object.values(jobs).some((j) => j.steps.some((s) => BUILDS.test(s.run || ''))), `${file}: nothing builds`);
-  assert.ok([jobs.publish.needs].flat().length, `${file}: publish waits for the build`);
+  if (publishes) assert.ok([jobs.publish.needs].flat().length, `${file}: publish waits for the build`);
   pass(`${file}: what builds cannot write, and what writes does not build`);
 
   for (const [name, job] of Object.entries(jobs)) {
