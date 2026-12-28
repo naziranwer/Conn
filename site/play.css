@@ -212,6 +212,8 @@ input[type=range]::-moz-range-thumb { width: 24px; height: 24px; border: 5px sol
 .command p { font-weight: 800; }
 .command > div { display: flex; align-items: center; gap: 14px; margin-top: 10px; }
 .command code { flex: 1; min-width: 0; overflow-wrap: anywhere; font-size: 14px; line-height: 1.5; }
+.command-long { grid-column: 1 / -1; }
+.command-long code { white-space: pre-line; }
 .command .btn { min-height: 44px; padding: 8px 15px; border-radius: 15px; font-size: 15px; }
 .note { max-width: 56em; margin-top: 24px; font-size: 16px; color: #ddd3ee; }
 

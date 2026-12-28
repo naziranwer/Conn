@@ -85,6 +85,20 @@ any user make namespaces, such as Fedora, Arch or Debian. Where that is blocked,
 and later, the install runs with `--no-sandbox`. An AppImage works the same way. Settings > About says
 when the sandbox is off.
 
+Debian and Ubuntu can take Conn from its own apt source instead. Then `apt upgrade`, or the system's
+updates window, brings new versions along with everything else:
+
+```sh
+sudo mkdir -p /etc/apt/keyrings
+curl -fsSL https://useconn.dev/apt/conn.asc | sudo tee /etc/apt/keyrings/conn.asc >/dev/null
+echo "deb [arch=amd64 signed-by=/etc/apt/keyrings/conn.asc] https://useconn.dev/apt stable main" | sudo tee /etc/apt/sources.list.d/conn.list
+sudo apt update && sudo apt install conn
+```
+
+The list of versions is signed, and apt refuses it, or a package that does not match it, if either was
+changed. The key's fingerprint is `B198 F965 53B4 1421 3D67  F4A6 9B51 070E 6079 827F`. To stop using
+the source, delete `/etc/apt/sources.list.d/conn.list`.
+
 On Windows, in PowerShell:
 
 ```powershell
@@ -133,6 +147,11 @@ publishes them with `SHA256SUMS`. Pushing a `mobile-vX.Y.Z` tag runs
 `.github/workflows/android-release.yml`, which builds and signs the phone app's APK. Release notes
 are read from `.github/release-notes/<tag>.md`. Either workflow can also be run by hand without a
 tag to build a branch and keep the result as a workflow artifact.
+
+The apt source is the one step after a desktop release that is done by hand, because its signing key
+stays on the maintainer's computer: `bash scripts/apt-repo.sh <conn.deb> <tag> <key id>` with
+`GNUPGHOME` set to the key's folder rewrites `site/apt`, and it goes live when the site is deployed.
+`node scripts/apt-repo-check.mjs` tests the script and the list in `site/apt`.
 
 To run from source:
 
@@ -718,4 +737,5 @@ outside those terminals can reach the tool routes without that token.
   ran on. Screenshots they took are in `computer-library` in
   Conn's data folder.
 - Updates are not installed silently. Conn finds a new release, downloads the installer for your
-  system and hands it over, and you finish the install.
+  system and hands it over, and you finish the install. With the apt source, your system's updates do
+  this instead.

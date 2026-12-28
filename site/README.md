@@ -10,6 +10,7 @@ Static site, served as it is. The home page is a small 3D game played by scrolli
 - `download.js` detects the visitor's platform, reads the latest GitHub release, and fills in links, file names, sizes and the version. It also runs the copy buttons.
 - `page.js` reads the repo's star count from the GitHub API and shows it in each `[data-stars]` badge. A badge stays hidden if the request fails or the count is zero.
 - `pricing.html`, `privacy.html`, `terms.html` and `contact.html` are the footer pages. Cloudflare serves each at its path without `.html`. They share the header, footer, `styles.css` and `page.js`, so a change to the header or footer goes in all of them.
+- `apt/` is the signed package list behind `apt install conn`, **written** by `scripts/apt-repo.sh` after each desktop release. `_redirects` sends apt's download of the `.deb` on to the GitHub release, so no package is stored here.
 - `robots.txt`, `sitemap.xml` and `llms.txt` are for crawlers and AI agents. Add a new page to `sitemap.xml` and `llms.txt`.
 - `_headers` sets cache and security headers on Cloudflare, including a Content-Security-Policy that lets only this folder's own files run as scripts. `node scripts/site-csp-check.mjs` opens every page under it; run it after a change to what a page loads. `vercel.json` and `.htaccess` set cache headers on Vercel and Hostinger.
 - `mark.webp` is the logo in the header and footer, drawn by `scripts/mascots/mark.mjs`. `favicon.png` is the tab icon, drawn by `scripts/make-icon.js`.

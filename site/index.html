@@ -234,8 +234,12 @@
             <div class="commands">
             <div class="command"><p>Linux terminal</p><div><code id="cmd-linux">curl -fsSL https://raw.githubusercontent.com/umarbashirr/Conn/main/install.sh | sh</code><button class="btn soft" type="button" data-copy="cmd-linux"><svg class="ico" width="15" height="15" aria-hidden="true" focusable="false"><use href="#i-copy" /></svg><span class="copy-label" aria-live="polite">Copy</span><span class="sr-only"> Linux install command</span></button></div></div>
             <div class="command"><p>Windows PowerShell</p><div><code id="cmd-windows">irm https://raw.githubusercontent.com/umarbashirr/Conn/main/install.ps1 | iex</code><button class="btn soft" type="button" data-copy="cmd-windows"><svg class="ico" width="15" height="15" aria-hidden="true" focusable="false"><use href="#i-copy" /></svg><span class="copy-label" aria-live="polite">Copy</span><span class="sr-only"> PowerShell install command</span></button></div></div>
+            <div class="command command-long"><p>Debian and Ubuntu, with updates from apt</p><div><code id="cmd-apt">sudo mkdir -p /etc/apt/keyrings
+curl -fsSL https://useconn.dev/apt/conn.asc | sudo tee /etc/apt/keyrings/conn.asc &gt;/dev/null
+echo "deb [arch=amd64 signed-by=/etc/apt/keyrings/conn.asc] https://useconn.dev/apt stable main" | sudo tee /etc/apt/sources.list.d/conn.list
+sudo apt update &amp;&amp; sudo apt install conn</code><button class="btn soft" type="button" data-copy="cmd-apt"><svg class="ico" width="15" height="15" aria-hidden="true" focusable="false"><use href="#i-copy" /></svg><span class="copy-label" aria-live="polite">Copy</span><span class="sr-only"> apt install commands</span></button></div></div>
             </div>
-            <p class="note">Both open the Conn installer, and upgrade in place when you run them again. The macOS app isn’t notarized yet: if macOS won’t open it, go to System Settings, then Privacy &amp; Security, and choose Open Anyway.</p>
+            <p class="note">The first two open the Conn installer, and upgrade in place when you run them again. With apt, new versions come with your system’s updates. The macOS app isn’t notarized yet: if macOS won’t open it, go to System Settings, then Privacy &amp; Security, and choose Open Anyway.</p>
           </div>
         </section>
 

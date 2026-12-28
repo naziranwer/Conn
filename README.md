@@ -6,7 +6,7 @@ Conn turns the agent CLIs you already use into teammates: agents with a name, a 
 
 [![Release](https://img.shields.io/github/v/release/umarbashirr/Conn?filter=v*&label=release)](https://github.com/umarbashirr/Conn/releases/latest)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
-[![Platforms](https://img.shields.io/badge/platforms-Linux%20%7C%20Windows%20%7C%20Android-lightgrey)](#install)
+[![Platforms](https://img.shields.io/badge/platforms-Linux%20%7C%20Windows%20%7C%20macOS%20%7C%20Android-lightgrey)](#install)
 [![Stars](https://img.shields.io/github/stars/umarbashirr/Conn?style=social)](https://github.com/umarbashirr/Conn/stargazers)
 
 ![The agent applies a coupon on a cart page, then checks the new total in Conn's browser](docs/media/demo.gif)
@@ -46,17 +46,26 @@ Conn runs the agent CLI you already have, with its own login. No API key and no 
 curl -fsSL https://raw.githubusercontent.com/umarbashirr/Conn/main/install.sh | sh
 ```
 
+On Debian and Ubuntu you can add Conn's signed apt source instead, and new versions come with your system's updates:
+
+```sh
+sudo mkdir -p /etc/apt/keyrings
+curl -fsSL https://useconn.dev/apt/conn.asc | sudo tee /etc/apt/keyrings/conn.asc >/dev/null
+echo "deb [arch=amd64 signed-by=/etc/apt/keyrings/conn.asc] https://useconn.dev/apt stable main" | sudo tee /etc/apt/sources.list.d/conn.list
+sudo apt update && sudo apt install conn
+```
+
 **Windows 10 and 11**, in PowerShell:
 
 ```powershell
 irm https://raw.githubusercontent.com/umarbashirr/Conn/main/install.ps1 | iex
 ```
 
-Both open the Conn installer window, which downloads and installs the newest release. On Linux without a desktop, it runs in the terminal instead. Run the same command again to upgrade.
+The first and the Windows one open the Conn installer window, which downloads and installs the newest release. On Linux without a desktop, it runs in the terminal instead. Run the same command again to upgrade.
 
 **Android:** download the phone companion `.apk` from the [releases](https://github.com/umarbashirr/Conn/releases), then pair it from **Settings → Phone** in Conn.
 
-**macOS:** there's no build yet. You can [run Conn from source](CONTRIBUTING.md#run-it-from-source).
+**macOS** (Apple silicon): download the `.dmg` from the [releases](https://github.com/umarbashirr/Conn/releases/latest). It isn't notarized yet, so if macOS won't open it, go to System Settings, then Privacy & Security, and choose Open Anyway.
 
 Every release, with checksums, is on the [releases page](https://github.com/umarbashirr/Conn/releases). The [site](https://useconn.dev) has direct downloads.
 

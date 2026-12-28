@@ -1,0 +1,19 @@
+Architectures: amd64
+Codename: stable
+Components: main
+Date: Mon, 28 Dec 2026 06:42:23 +0000
+Label: Conn
+Origin: Conn
+Suite: stable
+MD5Sum:
+ dc1e8b4e56ba6d063680c8a6f57054b5              955 main/binary-amd64/Packages
+ 83a6f67f32d0a1b27d37f141ccde29fa              597 main/binary-amd64/Packages.gz
+SHA1:
+ dfaf839f3ab293b078a5d33f096dacb9dec12dab              955 main/binary-amd64/Packages
+ 5e97e84b9a71f05b2e007f11c682ac448b3c54c1              597 main/binary-amd64/Packages.gz
+SHA256:
+ a79d5a7995307bceb66c0680dcbbdcf01fb087fc547a284f84a7d4a6e856191c              955 main/binary-amd64/Packages
+ a1ced293dcced0f44a04f5567e03013e973e9f96a5d2160d741892fb52a1e96c              597 main/binary-amd64/Packages.gz
+SHA512:
+ e0bdd436fed26208dfa8a56b5bae685e62c4942fe510258eafe5581db55dab81878681737e9b29d7501629f94d21f4e0da4fa6632feb7e7fcd2a53dfa786c23f              955 main/binary-amd64/Packages
+ 4f30ea1af38524a46d689d44da3beeb17b04386b1b348b28ff8093e89505978a7f429980f93105b0bab18cd5f3787f51c953bbf03d23d0f6df5449f14f20218d              597 main/binary-amd64/Packages.gz
