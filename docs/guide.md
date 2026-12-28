@@ -242,11 +242,16 @@ the conversation list, or **New → New teammate**.
 - **Teammates talk to each other.** One teammate can message another and gets the reply back in its
   own chat. Mark one as the lead to plan and hand out work. A hop limit, an hourly budget and loop
   detection keep two teammates from talking forever, and a teammate never answers another's
-  permission cards. A message to a teammate in a freer mode shows you a card first. Give a teammate
-  projects in its editor, and it can hand work to a project chat and report back. How much it starts has
-  no limit unless you set one in Settings → Teammates; each piece uses your plan. Work in a mode freer
-  than the teammate's chat, or than you set the project to, shows a card that names the mode. A
-  routine is refused both, since nobody is there to answer.
+  permission cards. A message to a teammate in a freer mode shows you a card first.
+- **Ask for changes to the team.** Tell the lead, or a teammate with **Adds and changes teammates** on,
+  to add a teammate or change one: its name, role, instructions, agent, model, effort, mode, and the
+  projects it works in, each with its own agent, model, effort and mode. In Ask you see a card with
+  the change first. Full bypass, and removing a teammate, stay yours to do.
+- **Project work.** Give a teammate projects, in its editor or by asking the lead, and it can hand
+  work to a project chat and report back. How much it starts has no limit unless you set one in
+  Settings → Teammates; each piece uses your plan. Work in a mode freer than the teammate's chat, or
+  than you set the project to, shows a card that names the mode. A routine is refused both, since
+  nobody is there to answer.
 - **Watchers.** In the teammate's editor, **Add watcher** wakes it when a folder, a file, a git branch,
   a web page or a feed changes, or when another service sends to a **Webhook**. For a webhook, Conn
   makes an address: copy it from the watcher's row into the other service, such as a GitHub
