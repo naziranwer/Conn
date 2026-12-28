@@ -52,6 +52,7 @@ import { editHunks, hunkStats } from '@/lib/diff';
 import { useLiveText } from '@/lib/live-text';
 import { liveView, useSteady } from '@/lib/steady';
 import { permPreview } from '@/lib/perm-preview';
+import { AskExplain } from '@/components/ask-explain';
 import { DECISION_CARD, KeyHint, NeedsYou, PermPreview, chipClass } from '@/components/perm-preview';
 import { MemoryLine, MessagedLine, MetaLine, RoutineLine, SeamLine, SkillLine } from '@/components/meta-line';
 import { dropDraft, ownedStorageKey, readDraft, storageKeyOfRow, writeDraft } from '@/lib/drafts';
@@ -95,6 +96,7 @@ import { cn } from '@/lib/utils';
 import { limitEnd } from '@/lib/limit-wait';
 import { carryOnNow, useLimitWait, waitForLimit } from './shell/limit-store.js';
 import { when } from '../../shared/turn-error';
+import { startsTurn } from '../../shared/turn-start.js';
 import { ProviderLogo } from '@/components/provider-logo';
 import { TeammateAvatar } from '@/components/teammate-avatar';
 import {
@@ -1228,7 +1230,7 @@ function DeveloperItems({ items, agent: chat$, from = 0, fold = false, who = nul
   // The turns a card is still waiting in: the live line steps aside for it.
   const blocked = useMemo(() => new Set(plan ? rest.filter((it) => blockedIn([it])).map((it) => plan.byItem.get(it.id)) : []), [plan, rest]);
   // When each turn was asked, for the time beside the agent's name.
-  const sentAt = useMemo(() => new Map(rest.filter((it) => it.kind === 'user' && it.sentAt).map((it) => [it.id, it.sentAt])), [rest]);
+  const sentAt = useMemo(() => new Map(rest.filter((it) => startsTurn(it) && it.sentAt).map((it) => [it.id, it.sentAt])), [rest]);
   // Which turns the reader has opened. Shut is the default, and the set lives
   // as long as the transcript does, which is keyed on the chat.
   const [opened, setOpened] = useState(() => new Set());
@@ -1257,7 +1259,7 @@ function DeveloperItems({ items, agent: chat$, from = 0, fold = false, who = nul
   // A turn that ended well says how long it took under it. That is detail,
   // so it shows on hover (index.css); a failed turn's line always shows.
   const quietFoot = (it) => it.kind === 'note' && it.ended && !it.error && !it.turnError;
-  const row = (it) => (
+  const row = (it) => (it.kind === 'wake' ? null :
     <Row data-turn={it.kind === 'user' ? it.id : undefined} data-turn-foot={quietFoot(it) || undefined} data-work={WORK.has(it.kind) || undefined}>
       <Item item={it} agent={agent} mark={marks.get(it.id)} rowShown={shown(it)} who={who} />
     </Row>
@@ -1574,10 +1576,10 @@ function PermActionCard({ item, agent, who }) {
   if (isVaultAsk(item.tool)) return <VaultAskCard item={item} name={name} titleId={permTitleId(item.id)} teammate onRefuse={() => decide('deny')} />;
   const label = toolLabel(item.tool);
   const plan = label === 'ExitPlanMode';
-  const preview = plan ? null : permPreview(label, item.input || {}, { rowShown: false });
+  const preview = plan ? null : permPreview(label, item.input || {}, { rowShown: false, tool: item.tool });
   const details = plan
     ? <MessageResponse className="text-[13px]">{String(item.input?.plan || '')}</MessageResponse>
-    : preview ? <PermPreview preview={preview} /> : null;
+    : preview ? <PermPreview preview={preview} explained={!!item.explain} /> : null;
   return (
     <div
       data-perm-card={item.id}
@@ -1592,9 +1594,10 @@ function PermActionCard({ item, agent, who }) {
         id={item.id}
         heading={`${name} needs you`}
         title={plan ? `${name} has a plan` : `${name} wants to ${plainAsk(item.tool, item.input)}`}
-        text={item.reason || ''}
+        text={item.explain ? '' : item.reason || ''}
+        body={!plan && <AskExplain explain={item.explain} name={name} />}
         details={details}
-        detailsOpen={plan}
+        detailsOpen={plan || (!!preview && preview.kind !== 'diff')}
         detailsLabel={plan ? 'The plan' : 'Details'}>
         {plan ? (
           <>
@@ -1649,7 +1652,8 @@ function WorkAskCards({ agent, who }) {
           id={a.id}
           data-work-ask={a.id}
           heading={`${where} needs you · ${title}`}
-          title={a.line}>
+          title={a.line}
+          body={<AskExplain explain={a.explain} name={`The ${where} session`} />}>
           {/* Something from the vault is typed into the card in that chat. */}
           {!isVaultAsk(a.tool) && <Button size="sm" className={actionChip(true)} onClick={() => agent.decide(a.id, 'allow', undefined, a.chat.key)}>Allow</Button>}
           <Button size="sm" variant="outline" className={actionChip(false)} onClick={() => agent.decide(a.id, 'deny', undefined, a.chat.key)}>Deny</Button>
@@ -2115,7 +2119,7 @@ function memoryTurns(items) {
     if (cur?.last) memTurns.set(cur.last, cur);
   };
   for (const it of items) {
-    if (it.kind === 'user' && !it.parent) {
+    if (startsTurn(it)) {
       close();
       cur = { id: it.id, tools: [], ids: new Set([it.id]), last: it.id };
       rest.push(it);
@@ -2814,7 +2818,7 @@ const Item = memo(function Item({ item, agent, mark, rowShown = false, who }) {
       );
     }
     if (isVaultAsk(item.tool)) return <VaultAskCard item={item} name={asker} titleId={permTitleId(item.id)} teammate={!!who} onRefuse={() => onDecide(item.id, 'deny')} />;
-    const preview = permPreview(label, item.input || {}, { rowShown });
+    const preview = permPreview(label, item.input || {}, { rowShown, tool: item.tool });
     return (
       <div
         data-perm-card={item.id}
@@ -2853,8 +2857,9 @@ const Item = memo(function Item({ item, agent, mark, rowShown = false, who }) {
           )}
         </div>
         {/* Why this one stopped when the mode lets other calls through. */}
-        {item.reason && <div className="mt-1 text-needs text-xs">{item.reason}</div>}
-        {preview && <PermPreview preview={preview} />}
+        {!item.explain && item.reason && <div className="mt-1 text-needs text-xs">{item.reason}</div>}
+        <AskExplain explain={item.explain} name={asker} />
+        {preview && <PermPreview preview={preview} explained={!!item.explain} />}
         <div className="mt-3 flex flex-wrap gap-1.5">
           {/* Focus lands here from a script, which Chromium leaves without a
               focus-visible ring after a mouse click, and a click on it
