@@ -19,6 +19,7 @@ const project = path.resolve('/tmp/shop');
 const read = [];
 const turns = [];
 const team = { needs: [] };
+const moves = [];
 const gate = await startMobileGate({
   focused: () => project,
   knownProject: (dir) => dir === project,
@@ -26,6 +27,7 @@ const gate = await startMobileGate({
   teamSnapshot: async () => ({ v: 1, at: Date.now(), needs: team.needs }),
   readTranscript: async (_dir, id) => { read.push(id); return { messages: [] }; },
   deliverDecision: () => true,
+  chatModel: async (ask) => { moves.push(ask); return { provider: ask.provider, model: ask.model || 'auto', name: 'Auto' }; },
 });
 const url = gate.card().lines[0].value;
 const { host, port } = new URL(url);
@@ -143,6 +145,15 @@ try {
   assert.equal(words(), before);
   assert.equal(await answers(again), true);
   pass('a phone off its screen gets the team view and none of the chats');
+  // ---- A chat's model ---------------------------------------------------------
+  const model = { op: 'chatModel', chat: 'h:copilot:s1', session: 's1', provider: 'copilot' };
+  assert.deepEqual([(await ask(model)).model, (await ask({ ...model, model: 'gpt-6.2-sol' })).model], ['auto', 'gpt-6.2-sol']);
+  assert.deepEqual(moves.map((m) => m.model), [null, 'gpt-6.2-sol']);
+  for (const bad of [{ provider: 'nobody' }, { session: '../x' }, { chat: 'a/b' }, { model: '' }, { model: 'x'.repeat(201) }, { model: 7 }, { mode: 'bypass' }]) {
+    assert.equal((await ask({ ...model, ...bad })).error, 'bad chatModel', JSON.stringify(bad));
+  }
+  assert.equal(moves.length, 2);
+  pass("a chat's model is asked for and moved by name, and nothing else is taken with it");
 
   // An app from before the seal sends its token in the clear, where anyone may
   // have read it. That token opens nothing after, a link made with it included.
