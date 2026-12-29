@@ -1,18 +1,18 @@
 Package: conn
 Architecture: amd64
-Version: 0.34.0
+Version: 0.35.0
 Priority: optional
 Section: default
 Maintainer: Umar Bashir Rather <79753135+umarbashirr@users.noreply.github.com>
-Installed-Size: 1046580
-Depends: libasound2, libatspi2.0-0, libgbm1, libgtk-3-0, libnotify4, libnss3, libsecret-1-0, libxss1, libxtst6, xdg-utils
+Installed-Size: 980657
+Depends: libasound2, libatspi2.0-0, libgbm1, libgtk-3-0, libnotify4, libnss3, libsecret-1-0, libxss1, libxtst6, xdg-utils, libkrb5-3, libgssapi-krb5-2, libxkbfile1
 Recommends: libappindicator3-1
-Filename: pool/v0.34.0/conn-0.34.0-amd64.deb
-Size: 389630928
-MD5sum: 7bf070e9ae9338b196ade33cfcb71c2b
-SHA1: 0f7d93605e584221818f7363d5434de449fab3d1
-SHA256: 4cb253bfa232d156e7802fb10a158486c3d2bf40a5e4199923d18334fd7051e8
-SHA512: ec4dd7f12e30f1544007ea76806068d063b0521dd55a624bf449662699af7704c07dfa04a1585188062bc24c5b580607b785ab1b2a7656a578dbc778901d36cf
+Filename: pool/v0.35.0/conn-0.35.0-amd64.deb
+Size: 260512148
+MD5sum: 78cf9ff0b6c897b64dc362f1422bc86e
+SHA1: fcfe3227b2df487c29decd8b4a71de03001f8922
+SHA256: ddc29e2dffe0c3cd8ba95393e8225028584a89f6f4bfd74aad3d2c2deff53c54
+SHA512: 9cb5b32bf0c63651a7bbf68058c87fbaba31cf9920e8bea10d4ad836b1153a6bd502d40049a0e7cb13160e461f4dbd59b615d78b09e9849d890270b561b958f3
 Homepage: https://github.com/umarbashirr/Conn
 Description: Terminal, agent, and a browser the agent can drive
   A terminal with an agent and a browser it can drive.
