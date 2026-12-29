@@ -2,15 +2,15 @@
 
 Everything Conn does, in detail. For the short version, see the [README](../README.md).
 
-An agent, a terminal, and a browser the agent can drive, in one window. Two riders, one machine,
-either one can steer.
+A code editor and an agent, with the plan you already have. The agent reads your code, runs commands,
+loads the page, clicks through it, reads the console, and takes screenshots it can actually see. You
+watch it happen, and you can grab the browser yourself at any time.
 
 Site and downloads: https://useconn.dev
 
-Cursor puts an agent next to an editor. This puts one next to a shell and a live browser. The agent
-reads your code, runs commands, loads the page, clicks through it, reads the console, and takes
-screenshots it can actually see. You watch it happen, and you can grab the browser yourself at any
-time.
+Conn has two windows. [The editor](#the-editor) is where you read and write code, with a chat beside
+it. The agent window, below, is where agents work on their own: a chat, a terminal and a live browser.
+`Ctrl+E` goes from one to the other.
 
 ```
 ┌──────────────┬───────────────┬──────────────┐
@@ -141,9 +141,13 @@ The installer windows are in `setup/`: `setup/linux/conn-setup.py`, which `insta
 and `setup/windows`, which becomes `conn-setup.exe`. `node scripts/setup-check.mjs` drives the Linux one.
 `sh scripts/release-checksums.sh dist` writes the checksum file for whatever installers are in `dist/`.
 
-Releases are built on GitHub. Pushing a `vX.Y.Z` tag runs `.github/workflows/release.yml`, which
-builds the Linux packages, the Windows installer and its window (on a Windows runner) and the macOS `.dmg`, then
-publishes them with `SHA256SUMS`. Pushing a `mobile-vX.Y.Z` tag runs
+Those are the agent window alone. The editor around it is a fork of VS Code in a repo of its own,
+[conn-ide](https://github.com/umarbashirr/conn-ide), whose `conn/package.sh` builds the app people install.
+
+Releases are built on GitHub. Pushing a `vX.Y.Z` tag runs `.github/workflows/release.yml`, which builds
+the editor at the commit in `.github/editor-commit`, puts Conn in it, and makes the Linux packages, the
+Windows installer and its window and the macOS `.dmg`. Each one is then installed over the last release on
+a clean machine and used, and only then are they published with `SHA256SUMS`. Pushing a `mobile-vX.Y.Z` tag runs
 `.github/workflows/android-release.yml`, which builds and signs the phone app's APK. Release notes
 are read from `.github/release-notes/<tag>.md`. Either workflow can also be run by hand without a
 tag to build a branch and keep the result as a workflow artifact.
@@ -198,6 +202,51 @@ the same line is listed, or when the CLI calls it legacy or older. Each row carr
 one-line description. Effort and, where the model has one, the 1M context window sit under the list
 as one-click rows.
 
+## The editor
+
+The editor is built on VS Code, so files, tabs, search, git, debugging and the keys you know are where
+you expect them. The chat on the right is the same chat as in the agent window, with the same agents,
+sign-ins and permission modes.
+
+**Two windows.** `Ctrl+E`, or the Agent and Editor switch at the top, goes from one window to the
+other. Both have the same folder open. **Continue in the Agent Window**, in the chat's `…` menu, takes
+the chat you are in across.
+
+**Put lines in the chat.** Select code and press `Ctrl+L`. The chat box gets a chip such as
+`scene.js 7-9`, and the agent gets those exact lines and where they are, even if the file is not
+saved. `Ctrl+L` with nothing selected goes to the chat box.
+
+**Change lines in place.** Select code, press `Ctrl+K` and say what you want. An agent rewrites those
+lines and nothing goes in the chat. `Ctrl+I` does the same.
+
+**Keep or undo.** What an agent changes is marked in the file, new lines in green and old ones in red.
+**Keep** and **Undo** sit beside each change, and a bar at the bottom steps through all of them. The
+status bar says how many files are waiting. **Conn: Keep All Agent Changes** and **Conn: Undo All Agent
+Changes** in the command palette settle every file at once.
+
+**Several chats at once.** Each chat is a tab at the top of the chat panel. **+** starts another and
+leaves the one you were in running. `Ctrl+PageDown` and `Ctrl+PageUp` go from one to the next, and
+`Ctrl+W` closes the tab you are in. A closed chat is still in the history, and Conn asks first if its
+agent is working.
+
+**A page beside the code.** A `localhost` link in the chat opens in a tab next to your files. Your agent
+can use that page: open it, click, type and read what it says. While it does, the page is outlined and
+says what the agent is doing. **Take control** gives you the page, and **Watching** hands it back.
+
+**Point at something on a page.** Press the pointer button in the page's toolbar, or `Ctrl+Shift+C`,
+and click an element. It goes in the chat box, so you can say what to change about it.
+
+**Settings.** Agents, models, permissions and teammates are under **Conn Settings** in the gear menu,
+or `Ctrl+Shift+J`. The editor's own settings stay where VS Code has them.
+
+**Themes and extensions.** Pick any theme, and the chat takes it on too. Extensions come from
+[Open VSX](https://open-vsx.org), which has most of the popular ones but not all of those in
+Microsoft's marketplace.
+
+**The chat panel.** `Ctrl+Alt+B` hides the chat and brings it back.
+
+There is no AI autocomplete as you type.
+
 ## Opening a project
 
 The installer puts `conn` on PATH, so a folder opens the way you would open one in an editor:
@@ -207,7 +256,10 @@ conn .                  # open this folder
 conn ~/code/shop        # open that one
 ```
 
-A window holds up to eight folders. **Open Folder** adds a folder to this window. **Open Folder in
+That is an editor window, with a chat on that folder beside the code. **Agent** at the top goes to
+the agent window. Started from its icon, Conn comes back with the windows you had.
+
+The agent window holds up to eight folders. **Open Folder** adds a folder to this window. **Open Folder in
 New Window** starts another window. Each folder keeps its own chats, shells, and preview tabs. The
 folder on screen is the one whose shells and right column you see. Chats in the other folders keep
 running.
@@ -720,6 +772,16 @@ to your shell. `Ctrl+B` and `Ctrl+D` are the app's: the sidebar and dictation.
 | `Ctrl+1…9` | switch terminal tab |
 | `Ctrl+Shift+R` | restart Conn, from anywhere in the window |
 
+In the editor:
+
+| | |
+|---|---|
+| `Ctrl+E` | go to the agent window |
+| `Ctrl+L` | put the selected lines in the chat |
+| `Ctrl+K` or `Ctrl+I` | change the selected lines in place |
+| `Ctrl+Alt+B` | show or hide the chat |
+| `Ctrl+Shift+J` | Conn Settings |
+
 ## How it fits together
 
 ```
@@ -749,7 +811,8 @@ outside those terminals can reach the tool routes without that token.
   time you open one that has some, with what is in it. Kept restricted, it wears a **Restricted**
   sign above the chat, which asks again. Settings > Permissions lists the folders you trust, and
   takes one back. Copilot and Cursor cannot leave a project's hooks off, so in a folder that has
-  some they do not start until you trust it.
+  some they do not start until you trust it. In an editor window the
+  answer also goes for its terminals, tasks and extensions, and so does one you take back.
 - In Plan, Ask and Auto, Grok, Copilot and OpenCode answer to Conn's cards even when their own settings
   allow everything, such as Grok's `always-approve` or `COPILOT_ALLOW_ALL`. Auto looks for dangerous
   commands and is not a sandbox: a script it runs can do anything you can.

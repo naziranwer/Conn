@@ -170,7 +170,7 @@ const RENDERER_FILE = path.join(ROOT, 'build', 'renderer', 'index.html');
 const RENDERER_URL = pathToFileURL(RENDERER_FILE).href;
 // The Conn window's own page, or for these two the pill over a driven preview.
 const ipcMain = guardIpc(anyIpc, (event, channel) => (channel === 'overlay:take' || channel === 'overlay:handBack'
-  ? Object.values(overlays).some((o) => o.owns(event.sender))
+  ? allOverlays().some((o) => o.owns(event.sender))
   : localRenderer(event, win?.webContents, RENDERER_URL)));
 const HOME_URL = 'about:blank';
 const isDev = process.argv.includes('--dev');
@@ -278,7 +278,6 @@ let traces = null;
 const traceStore = () => (traces ||= createTraceStore(app.getPath('userData')));
 let history = null;
 const usageHistory = () => (history ||= createUsageHistory(app.getPath('userData')));
-let driverReady = null;
 let fileWatcher = null;
 let lastBounds = null; // the renderer measures before the pane exists
 // The shell hangs a photograph over the pane while a menu is open above it,
@@ -328,6 +327,10 @@ function leaseFor(tab) {
 // One per window that can show a page: the box in the main window, and the
 // browser's own window when the page has been moved out.
 const overlays = { box: new ControlOverlay(), popout: new ControlOverlay() };
+// And as many as there are driven pages on show in the editors' browsers
+// (conn-ide), which can have several side by side.
+const editorOverlays = [];
+const allOverlays = () => [...Object.values(overlays), ...editorOverlays];
 // The overlay is its own document, so it is told the theme the window
 // resolved to. nativeTheme is what the window's prefers-color-scheme reads.
 function overlayLook() {
@@ -341,11 +344,14 @@ function overlayLook() {
 const groundHex = () => (overlayLook().theme === 'light' ? '#eeeeec' : '#0b0b0c');
 const restyleOverlays = () => {
   for (const o of Object.values(overlays)) o.setLook(overlayLook());
+  syncEditorOverlays();
   const bg = groundHex();
   if (win && !win.isDestroyed() && !ROUND_CORNERS) win.setBackgroundColor(bg);
   if (popout && !popout.isDestroyed()) popout.setBackgroundColor(bg);
 };
 settings.on('changed', restyleOverlays);
+// The page keeps a copy (src/preload/index.js). Not every change is sent to it whole.
+settings.on('changed', () => { if (win && !win.isDestroyed()) win.webContents.send('settings:stale'); });
 app.whenReady().then(() => {
   restyleOverlays();
   nativeTheme.on('updated', restyleOverlays);
@@ -431,6 +437,25 @@ function placeOverlay(o, host, box, tab) {
   return o.hide();
 }
 
+// Over a page in an editor's browser, in that editor's colours.
+function syncEditorOverlays() {
+  const driven = [...panes].filter(([tab, { pane }]) => pane.editorTab && pane.visible && !pane.win.isDestroyed() && (agentOn(tab) || humanOn(tab)));
+  // Closed windows took theirs along.
+  for (const o of editorOverlays.filter((one) => one.host?.isDestroyed())) {
+    o.dispose();
+    editorOverlays.splice(editorOverlays.indexOf(o), 1);
+  }
+  const spare = editorOverlays.filter((o) => !driven.some(([tab]) => tab === o.tab));
+  for (const [tab, { pane }] of driven) {
+    let o = editorOverlays.find((one) => one.tab === tab) || spare.pop();
+    if (!o) editorOverlays.push(o = new ControlOverlay({ overEditor: true }));
+    const { theme, colors } = pane.editorTab.look;
+    o.setLook({ theme, brand: accentHex(settings.get('appearance').accent, theme), colors });
+    placeOverlay(o, pane.win, pane.editorTab.getBounds(), tab);
+  }
+  for (const o of spare) o.hide();
+}
+
 function syncOverlays() {
   const boxTab = shownTab && shownTab !== poppedTab && panes.has(shownTab) ? shownTab : null;
   if (!paneCovered && lastBounds && boxTab && win && !win.isDestroyed()) placeOverlay(overlays.box, win, lastBounds, boxTab);
@@ -438,11 +463,12 @@ function syncOverlays() {
 
   if (popout && !popout.isDestroyed() && poppedTab) placeOverlay(overlays.popout, popout, popoutBox(), poppedTab);
   else overlays.popout.hide();
+  syncEditorOverlays();
 
   // Keys the person types should not reach a page they cannot click either.
   // A page that is theirs keeps its keys. A page that only has the keyboard
   // because its load took it (focusGuard) is giving it back to where it was.
-  for (const o of Object.values(overlays)) {
+  for (const o of allOverlays()) {
     const pane = o.tab && panes.get(o.tab)?.pane;
     const wc = pane?.wc;
     if (o.mode === 'agent' && wc && !wc.isDestroyed() && wc.isFocused() && !pane.focusGuard) o.focus();
@@ -465,7 +491,13 @@ const railTitles = new Map();
 const sessionAt = new Map();
 const ownerOf = (id) => rowOf(owners.get(id) || provider)?.history;
 
-const sessionLists = createSessionLists();
+let windowUp; // the window has drawn, and has had a moment to itself
+const afterWindow = new Promise((resolve) => { windowUp = resolve; });
+const sessionLists = createSessionLists({
+  file: path.join(app.getPath('userData'), 'session-lists.json'),
+  idle: afterWindow,
+  changed: () => send('agent:historyChanged'),
+});
 async function sessionsIn(dir) {
   const lists = await Promise.all((registry?.all() || []).filter((row) => row.hasHistory && row.has()).map(async (row) => {
     const rows = await Promise.resolve()
@@ -885,7 +917,7 @@ function stopProject(dir) {
   }
   fileWatcher?.drop(dir);
   cat()?.invalidate(dir);
-  for (const [tab, rec] of [...panes]) if (rec.project === dir) dropPane(tab);
+  for (const [tab, rec] of [...panes]) if (rec.project === dir && !rec.pane.editorTab) dropPane(tab);
 }
 
 // A request gets its explanation here, once, so every card for it says the same.
@@ -963,6 +995,13 @@ function liveChatFor(session, except) {
 // It never raises the window. An agent loading a page while you are working in
 // another app used to pull Conn in front of it.
 function showPreview(show, project, chat = null, tab = null) {
+  // Beside the code the page is a tab of the editor's, which only the person
+  // puts away.
+  const beside = besideEditor(chat);
+  if (beside) {
+    if (show !== false) (panes.get(tab)?.pane.editorTab || panes.get(previewOf(project, chat, 'main').tab).pane.editorTab)?.show();
+    return { ok: true, preview: 'open' };
+  }
   const foreground = (!project || project === focused) && (!chat || chat === activeChat.chat);
   // A preview in its own window shows the page there, and leaves the main
   // window's folder and column the way the person left them.
@@ -1089,14 +1128,43 @@ function paneOf(tab, { create = true, project = focused, chat = null } = {}) {
   return made;
 }
 
+/* A chat beside the code, in an editor window (conn-ide), works in that
+   window's own browser. Its tabs are the ones the person opens there too, as
+   the ones beside a chat are here. Electron has no `editorTabs` of its own. */
+const besideEditor = (chat) => (chat && app.editorTabs?.of(chat)) || null;
+
+// One of those tabs, as a page an agent can drive. It stays one for as long as
+// the tab is open, for whichever chat is beside it.
+function drive(editorTab, project, chat, by = null) {
+  const [known] = [...panes].find(([, rec]) => rec.pane.editorTab === editorTab) || [];
+  if (known) {
+    const rec = panes.get(known);
+    if (rec.chat !== chat && !agentWorkingOn(known)) { rec.chat = chat; rec.by = null; }
+    return { tab: known, pane: rec.pane };
+  }
+  const tab = `mn${++paneSeq}`;
+  const pane = new BrowserPane(editorTab.window, null, { project, editorTab, searchEngine: () => settings.get('browser').searchEngine, inUse: () => agentWorkingOn(tab) });
+  pane.once('gone', () => dropPane(tab));
+  pane.on('placed', syncOverlays);
+  panes.set(tab, { pane, project, chat, by });
+  return { tab, pane };
+}
+
 /* The preview a chat should drive when its agent has not picked one. Each chat
    has its own panel, so an agent in a chat drives a preview from that chat's
    panel and never the page another chat in the same folder has open. The one in
    the box if it is one of those, otherwise the first, otherwise a new one. With
    no chat named, any preview in the folder will do. */
-function previewOf(dir, chat = null, by = null) {
+function previewOf(dir, chat = null, by = null, tool = null) {
+  if (besideEditor(chat)) {
+    // The page on screen, then the last one an agent opened. One the person
+    // has behind those is read when there is no other, and never replaced.
+    const tabs = tabsToDrive(chat);
+    const tab = tabs.find((t) => panes.get(t).pane.visible) || tabs.findLast((t) => panes.get(t).by) || (tool !== 'navigate' && tabs[0]);
+    return tab ? { tab, pane: panes.get(tab).pane } : newTab(dir, chat, { by });
+  }
   const key = dir && open.has(dir) ? dir : focused;
-  const fits = (rec) => rec?.project === key && (!chat || rec.chat === chat);
+  const fits = (rec) => rec?.project === key && !rec.pane.editorTab && (!chat || rec.chat === chat);
   if (shownTab && fits(panes.get(shownTab))) return { tab: shownTab, pane: paneOf(shownTab) };
   for (const [tab, rec] of panes) if (fits(rec)) return { tab, pane: rec.pane };
   return newTab(dir, chat, { by });
@@ -1108,6 +1176,7 @@ function previewOf(dir, chat = null, by = null) {
    main thread opens does, a subagent's waits behind the one the person has.
    `by` is the agent that opened it, or null for the person. */
 function newTab(dir, chat, { activate = true, mate = false, by = null } = {}) {
+  if (besideEditor(chat)) return drive(app.editorTabs.open(chat, !activate), dir, chat, by);
   const key = dir && open.has(dir) ? dir : focused;
   const tab = `mn${++paneSeq}`;
   const pane = paneOf(tab, { project: key, chat });
@@ -1122,7 +1191,7 @@ function newTab(dir, chat, { activate = true, mate = false, by = null } = {}) {
 // loading, go on logging, and keep their place in history.
 function applyShown() {
   for (const [tab, rec] of panes) {
-    if (tab === poppedTab) continue;
+    if (tab === poppedTab || rec.pane.editorTab) continue;
     if (tab === shownTab) {
       if (lastBounds) rec.pane.setBounds(lastBounds);
       rec.pane.setVisible(!paneCovered);
@@ -1190,12 +1259,19 @@ const releaseTaskEverywhere = (id) => {
 
 const tabsOfChat = (chat) => [...panes].filter(([, rec]) => rec.chat === chat).map(([tab]) => tab);
 
+// The same for an agent about to use one, with what the person has opened in
+// the editor since. Not before: a page is only taken hold of to be driven.
+function tabsToDrive(chat) {
+  for (const editorTab of besideEditor(chat) || []) drive(editorTab, chatProjects.get(chat) || focused, chat);
+  return tabsOfChat(chat);
+}
+
 // Which tab each actor drives. The rule is tab-router.js's; what it needs from
 // here is the set of panes and the two ways of picking a tab for a chat.
 const router = createTabRouter({
   has: (tab) => panes.has(tab),
-  ofChat: tabsOfChat,
-  defaultTab: (cwd, chat, by) => previewOf(cwd, chat, by).tab,
+  ofChat: tabsToDrive,
+  defaultTab: (cwd, chat, by, tool) => previewOf(cwd, chat, by, tool).tab,
   newTab: (cwd, chat, opts) => newTab(cwd, chat, opts).tab,
   mateTab: (chat) => tabsOfChat(chat).find((tab) => panes.get(tab).mate) || null,
   isMateTab: (tab) => !!panes.get(tab)?.mate,
@@ -1219,7 +1295,7 @@ function tidyTabs(chat, finished = null) {
     const ended = !!by && by !== 'main' && (by === finished || !agent?.unfinished?.has(by));
     if (ended) router.forgetActor({ chat, id: by });
     const fate = fateOf({
-      by, ended, person: pane.person, front: front || tab === shownTab || tab === poppedTab,
+      by, ended, person: pane.person, front: front || tab === shownTab || tab === poppedTab || !!(pane.editorTab && pane.visible),
       driven: !!router.driverOf(tab), occupied: pane.occupied, forgotten: pane.forgotten,
     });
     if (fate === 'close') dropPane(tab);
@@ -1433,6 +1509,8 @@ async function applyBinaries() {
    runs out. */
 let recheckInflight = null;
 function recheckAgents({ force = false } = {}) {
+  // Every one of them is about to be asked (askAgents).
+  if (!force && !agentsAsked) return Promise.resolve(null);
   if (!recheckInflight) {
     recheckInflight = (async () => {
       await shellEnv.reask();
@@ -1454,6 +1532,47 @@ function recheckAgents({ force = false } = {}) {
     })().finally(() => { recheckInflight = null; });
   }
   return recheckInflight;
+}
+
+/* Every agent CLI, asked at launch what it offers. Each one starts in full to
+   answer, and six at once took the computer from the window that was opening.
+   So they are asked once that is up. First those there is no answer from, or
+   whose binary has come or gone, the agent in use before the others and two at
+   a time, since one can take long to say anything. One that has answered before
+   is shown as it was then, and is asked again after them, on its own. One that
+   was ready is left alone until its answer is stale, as when it is running. */
+let agentsAsked = false;
+async function askAgents() {
+  await shellEnv.ready();
+  const ask = async (row) => {
+    await row.driver.refresh().catch(() => null);
+    if (row.id === 'opencode') noteOpencodeSeen();
+    pushAgents();
+  };
+  const known = (row) => {
+    const { checkedAt, binaryPath, status, models } = row.driver.current({ refresh: false });
+    // Ready with no models is a list from another endpoint (driver.js).
+    return !!checkedAt && (row.binary() || null) === (binaryPath || null) && (status !== 'ready' || models.length > 0);
+  };
+  const settled = (row) => row.driver.current({ refresh: false }).status === 'ready' && !row.driver.stale;
+  const rows = [...registry.all()].sort((a, b) => (b.id === provider) - (a.id === provider));
+  const later = rows.filter((row) => known(row) && !settled(row));
+  const first = rows.filter((row) => !known(row)).values();
+  const askFirst = async () => { for (const row of first) await ask(row); };
+  try {
+    await afterWindow;
+    await Promise.all([askFirst(), askFirst()]);
+    for (const row of later) await ask(row);
+  } finally {
+    agentsAsked = true;
+  }
+}
+
+function pushAgents() {
+  send('agent:driver', {
+    ...activeDriver().current({ refresh: false }),
+    provider, providers: providerStates(), models: allModels(), current: settleModel(),
+  });
 }
 
 /* One driver listed again on purpose, such as OpenCode once an OpenRouter
@@ -2236,13 +2355,13 @@ function tabOps(cwd, actor, reads = false) {
     const { pane } = panes.get(tab);
     const st = pane.guard.scrub(pane.state());
     return {
-      id: tab, url: st.url, title: st.title, onScreen: tab === shownTab,
+      id: tab, url: st.url, title: st.title, onScreen: tab === shownTab || !!(pane.editorTab && pane.visible),
       driver: router.current(actor) === tab ? 'you' : router.driverOf(tab)?.label ?? null,
     };
   };
   const page = (tab) => { const { url, title } = row(tab); return { tab, url, title }; };
   return {
-    list: () => ({ current: router.current(actor), tabs: tabsOfChat(actor.chat).map(row) }),
+    list: () => ({ current: router.current(actor), tabs: tabsToDrive(actor.chat).map(row) }),
     open: async (url, { outline } = {}) => {
       const tab = router.open(actor, cwd);
       // The load is an ordinary navigate on the tab just pinned: leased,
@@ -2428,7 +2547,7 @@ async function driveTool(tool, args, { cwd, actor, report = false, reads = repor
     // What it is doing is said on the page it is doing it to, and nowhere else.
     if (pageChange) {
       steps.set(tab, { text: stepLine(tool, args), at: Date.now() });
-      for (const o of Object.values(overlays)) tellStep(o);
+      for (const o of allOverlays()) tellStep(o);
     }
     // The pane is the one leased above, resolved once. Resolving again after
     // the wait could land on a tab this call never leased.
@@ -3098,7 +3217,7 @@ async function createWindow() {
     for (const chat of [...sessions.keys()]) stopChat(chat);
     // Its strips went with it, so nobody could reach these pages again. One in
     // the browser's own window is still in front of the person.
-    for (const tab of [...panes.keys()]) if (tab !== poppedTab) dropPane(tab);
+    for (const [tab, rec] of [...panes]) if (tab !== poppedTab && !rec.pane.editorTab) dropPane(tab);
     phoneRelay.failAll('Conn reloaded before it took the message. Send it again.');
     teamRelay.failAll('the window reloaded before it took it');
     routineRelay.failAll('the window reloaded before it took the run');
@@ -3111,12 +3230,6 @@ async function createWindow() {
     composerFloat.dispose();
   });
   if (isDev) win.webContents.openDevTools({ mode: 'detach' });
-
-  // The probe usually lands before the window does, and that push has nowhere
-  // to go. Repeat it once there is something to receive it.
-  driverReady?.then((d) => {
-    if (d) send('agent:driver', { ...d, provider, providers: providerStates(), models: allModels(), current: settleModel() });
-  });
 
   for (const ev of ['maximize', 'unmaximize', 'enter-full-screen', 'leave-full-screen']) {
     win.on(ev, () => send('win:state', windowState()));
@@ -4225,7 +4338,7 @@ function modelsForPhone() {
   const agents = [];
   const starts = {};
   for (const row of registry?.all() || []) {
-    const d = row.driver.current();
+    const d = row.driver.current({ refresh: agentsAsked });
     // One that is not signed in could not answer.
     if (!d.installed || (d.status === 'error' && row.id !== provider)) continue;
     agents.push(row.id);
@@ -4721,6 +4834,10 @@ function registerIpc() {
     if (dir) send('agent:catalog', cat().current(dir));
     send('trust:changed', {});
   };
+  // An editor window asks for its chat, in the middle of that window, and
+  // answers these two itself. This window's page has a box of its own.
+  ipcMain.handle('trust:ask', () => null);
+  ipcMain.handle('trust:state', (_e, { project } = {}) => ({ trusted: folderTrust.isTrusted(chatFolder(project)) }));
   // `parent`: the folder it is in as well, which only parentOf may name.
   ipcMain.handle('trust:grant', (_e, { project, parent } = {}) => {
     const dir = chatFolder(project);
@@ -4887,7 +5004,7 @@ function registerIpc() {
     return { ok: true };
   });
   ipcMain.on('overlay:take', (e) => {
-    const tab = Object.values(overlays).find((o) => o.owns(e.sender))?.tab;
+    const tab = allOverlays().find((o) => o.owns(e.sender))?.tab;
     if (!tab) return;
     takeControl(tab);
     // Straight onto the page, so the scroll that follows the click lands.
@@ -4895,7 +5012,7 @@ function registerIpc() {
     if (wc && !wc.isDestroyed()) wc.focus();
   });
   ipcMain.on('overlay:handBack', (e) => {
-    const tab = Object.values(overlays).find((o) => o.owns(e.sender))?.tab;
+    const tab = allOverlays().find((o) => o.owns(e.sender))?.tab;
     if (tab) leaseFor(tab).handBack();
   });
   ipcMain.handle('preview:handBack', (_e, { tab } = {}) => {
@@ -4913,10 +5030,8 @@ function registerIpc() {
     // Both drivers, so the picker can offer both. current() refreshes a stale
     // snapshot behind the caller; the idle one costs a spawn every hour
     // and nothing at all when its CLI is not installed.
-    activeDriver().current();
-    for (const row of registry?.all() || []) {
-      if (row.id !== provider) row.driver.current();
-    }
+    // At launch they are asked in turn (askAgents).
+    if (agentsAsked) for (const row of registry?.all() || []) row.driver.current();
     const d = { ...activeDriver().current({ refresh: false }), models: allModels() };
     const runs = chat ? chatPrefs.providerOf(chat, isProviderId(hint) ? hint : provider) : provider;
     const fallback = runs === 'claude' ? modelFor(runs) : modelFor(runs) || anySession()?.model || '';
@@ -5090,7 +5205,10 @@ function registerIpc() {
     const mate = typeof chat === 'string' ? teammateOfChat(chat, sessions.get(chat)?.sessionId || null) : null;
     usageLedger().record(chat, on || chatPrefs.providerOf(chat, provider), models, { teammate: mate?.id || null, source: 'chat' });
   });
-  ipcMain.handle('usage:plans', () => (plansNow && Date.now() - plansAt < PLANS_EVERY_MS ? plansNow : refreshPlans()));
+  ipcMain.handle('usage:plans', async () => {
+    await afterWindow; // it starts a CLI
+    return plansNow && Date.now() - plansAt < PLANS_EVERY_MS ? plansNow : refreshPlans();
+  });
   ipcMain.handle('usage:all', async () => {
     // The plans the rail's meters show (refreshPlans: every source, merged).
     const [history, plans] = await Promise.all([usageHistory().summary(), plansNow && Date.now() - plansAt < 30000 ? plansNow : refreshPlans()]);
@@ -5267,6 +5385,7 @@ function registerIpc() {
     }
     if (partial?.agent?.provider !== undefined) await applyProvider(partial.agent.provider);
     if (partial?.keybindings) refreshMenu();
+    if (partial?.startup?.checkUpdates) updates.check().catch(() => {});
     if (partial?.browser?.devtoolsDetached !== undefined) {
       for (const rec of panes.values()) rec.pane.redockDevTools(next.browser.devtoolsDetached);
     }
@@ -5282,7 +5401,7 @@ function registerIpc() {
     return next;
   });
 
-  ipcMain.handle('updates:info', () => updates.current());
+  ipcMain.handle('updates:info', () => updates.snapshot());
   ipcMain.handle('updates:check', () => updates.check());
   // Offline is not worth an error here: the dialog is asked for again on the
   // next launch, since nothing was recorded as seen.
@@ -6171,7 +6290,10 @@ function registerIpc() {
 
   // --- editors ---
   // What is installed, and handing the project folder to one of them.
-  ipcMain.handle('editors:list', (_e, { fresh } = {}) => editors.detect({ fresh: !!fresh }));
+  ipcMain.handle('editors:list', async (_e, { fresh } = {}) => {
+    await afterWindow; // it reads every application there is
+    return editors.detect({ fresh: !!fresh });
+  });
   ipcMain.handle('editors:open', (_e, { id } = {}) => editors.open(id, focusedCwd()));
 
   // --- browser panes ---
@@ -6211,6 +6333,23 @@ function registerIpc() {
   // Never makes a page or wakes one that was let go: no page, no picture.
   ipcMain.handle('browser:peek', (_e, tab) => panes.get(tab)?.pane.peek() ?? null);
   ipcMain.on('browser:closeTab', (_e, { tab } = {}) => { if (tab) dropPane(tab); });
+  /* The person points at something in a tab of the editor's browser, for the
+     chat beside it. Answers what it was, with a picture of it, as pickElement
+     (browser-store.js) has them. The same again puts the pointer down. */
+  ipcMain.handle('editor:pick', async (_e, { chat, id }) => {
+    const editorTab = besideEditor(chat)?.find((t) => t.id === id);
+    if (!editorTab) return null;
+    const { tab, pane } = drive(editorTab, chatProjects.get(chat) || focused, chat);
+    if (agentOn(tab)) return { error: 'The agent is using this page. Take control of it first.' };
+    pane.person = true;
+    if (pane.picking) return pane.cancelPick().then(() => null, () => null);
+    // Null when the pointer was put down, or the page left.
+    const hit = await pane.pick().catch(() => null);
+    if (!hit) return null;
+    // The description is worth having without the picture.
+    const shot = await pane.screenshot({ ...(hit.area ? { clip: hit.rect } : { target: hit.ref }), name: `pick-${Date.now()}` }).catch(() => null);
+    return { hit, shotPath: shot?.path || null };
+  });
   ipcMain.handle('browser:action', async (_e, { action, arg, tab, project }) => {
     // Needs no page, and must not make one just to ask.
     if (action === 'suggest') {
@@ -6306,8 +6445,6 @@ app.whenReady().then(async () => {
     return;
   }
   refreshMenu();
-  // Cheap: reads a cached JSON file, then runs `claude --version` in the
-  // background if that file is stale. Nothing long-lived is started.
   // One `$SHELL -lic 'env'`, so the agent, its MCP servers and the model probe
   // see the directories and the credentials the user's own shell sees.
   // Finding claude reads this, so the model probe runs after it lands rather
@@ -6315,7 +6452,6 @@ app.whenReady().then(async () => {
   registry = createRegistry({ cacheDir: app.getPath('userData'), settings, openrouterEnv: () => openrouter?.env() || {} });
   for (const row of registry.all()) chosenModels[row.id] = settings.get('agent')[row.modelKey] || null;
   if (chosenModels.claude === 'default') chosenModels.claude = null;
-  shellEnv.ready().then(() => applyBinaries()).catch(() => {});
   for (const row of registry.all()) {
     row.catalog?.on?.('changed', (dir, listing) => {
       if (row.id === provider && dir === focusedCwd()) send('agent:catalog', listing);
@@ -6323,25 +6459,7 @@ app.whenReady().then(async () => {
   }
   updates = new Updates();
   updates.on('changed', (snap) => { send('updates:changed', snap); tellUpdate(snap); });
-  // Every idle CLI, so the picker has Cursor, Grok and OpenCode the first time it opens.
-  // A missing binary is cheap: no spawn, just a write.
-  for (const row of registry.all()) {
-    if (row.id === provider) continue;
-    row.driver.refresh()
-      .then(() => { if (row.id === 'opencode') noteOpencodeSeen(); })
-      .then(() => send('agent:driver', {
-        ...activeDriver().current({ refresh: false }),
-        provider, providers: providerStates(), models: allModels(), current: settleModel(),
-      }))
-      .catch(() => {});
-  }
-  driverReady = activeDriver().refresh()
-    .then((d) => {
-      if (provider === 'opencode') noteOpencodeSeen();
-      send('agent:driver', { ...d, provider, providers: providerStates(), models: allModels(), current: settleModel() });
-      return d;
-    })
-    .catch(() => null);
+  const agentsAnswered = askAgents().catch(() => {});
   if (open.get(focused)?.chosen) projects.remember(focused);
   projects.setOpenProjects(openDirs());
   const bridgeDev = !app.isPackaged;
@@ -6449,6 +6567,7 @@ app.whenReady().then(async () => {
   phoneTeam.onPush(() => { mobileGate.pushTeam(); desktop.push(); });
   registerIpc();
   await createWindow();
+  setTimeout(windowUp, 3000); // its page has loaded, and is still drawing
   desktop.start();
   nativeTheme.on('updated', () => desktop.push());
   console.log(`[conn] bridge listening on ${bridge.url}`);
@@ -6480,7 +6599,7 @@ app.whenReady().then(async () => {
   const checkIfWanted = () => {
     if (settings.get('startup').checkUpdates) updates.check().catch(() => {});
   };
-  checkIfWanted();
+  agentsAnswered.then(checkIfWanted); // it starts every CLI as well
   setInterval(checkIfWanted, UPDATE_CHECK_EVERY_MS);
   lookedForConn = Date.now();
   setInterval(lookForConn, CONN_CHECK_EVERY_MS);

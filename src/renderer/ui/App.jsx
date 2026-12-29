@@ -85,11 +85,11 @@ import { canvasState, onSelection, select, setBoard } from './shell/canvas-store
 import { nextSlot, selectionBrief } from './shell/canvas-schema.js';
 import { MENTIONS, mentionBlocks } from './lib/conn-mentions.js';
 import { mentionsIn } from './lib/tokens.js';
-import { imageHead, plainText } from '../../shared/attachments.js';
+import { codeBlock, imageHead, linesOf, plainText } from '../../shared/attachments.js';
 import { shortTitle } from '../../shared/chat-title';
 import { markUp } from '@/lib/attachments';
 import { withAnswers } from '../../shared/ask-answers.js';
-import { isInternalAnswerArtifact } from '../../shared/assistant-output.js';
+import { isInternalAnswerArtifact, withoutAppDirectives } from '../../shared/assistant-output.js';
 import { splitInstructions, takesInstructions } from '../../shared/teammate.js';
 import { activityLine, blockedIn, daySeparators, deniedIn, doingNow, failedIn, turnFolds } from '@/lib/turn-fold';
 import { cn } from '@/lib/utils';
@@ -198,6 +198,8 @@ function attachmentText(list, body, names, { provider, canvas }) {
         noteLine(a),
         '  Read it before answering.',
       ].filter(Boolean).join('\n'));
+    } else if (a.kind === 'code') {
+      lines.push(codeBlock(a, noteLine(a)));
     } else if (a.kind === 'frames') {
       lines.push(selectionBrief(a.frames, canvas));
     }
@@ -322,6 +324,10 @@ function TurnClock({ since, className }) {
     </span>
   );
 }
+
+// They read all they show from stores: one element, so nothing the chat does
+// draws them again.
+const QUIET_DIALOGS = <><PipelineDialog /><RoutineDialog /><KeptChat /><PipelinesDialog /><TrustDialog /><ScheduleDialog /></>;
 
 // The first launch on a new version, once. The version is recorded as seen
 // only when this is closed, so a launch that quits before anyone reads it asks
@@ -523,7 +529,7 @@ export default function App() {
       !it.parent && it.kind === 'assistant' && it.text && !it.streaming && !isInternalAnswerArtifact(it.text));
     if (!reply) return toast('Nothing to copy yet', 'The assistant has not replied.');
     try {
-      await navigator.clipboard.writeText(reply.text);
+      await navigator.clipboard.writeText(withoutAppDirectives(reply.text));
     } catch (e) {
       return toast('Could not copy the reply', e.message);
     }
@@ -540,6 +546,8 @@ export default function App() {
   const activeChat = agent.chats.find((c) => c.key === key);
   const storageKey = activeChat ? ownedStorageKey(agent.chats, activeChat) : null;
   const draft = drafts[key] || restoredDraft(storageKey);
+  const draftRef = useRef(draft);
+  draftRef.current = draft;
   const text = draft.text;
   const attachments = draft.attachments;
   useEffect(() => writeDraft(storageKey, text), [storageKey, text]);
@@ -608,8 +616,24 @@ export default function App() {
         ...a,
         { id: `el${Date.now()}`, kind: 'element', hit, shotPath, note: hit.note || '' },
       ]);
+    // Lines picked in the editor (conn-ide). The same ones again are the same
+    // chip, with the code as it is now.
+    const addCode = (picked) => {
+      showChat();
+      setAttachments((list) => {
+        const next = [...list];
+        for (const code of picked) {
+          const id = `code:${code.path || code.name}:${linesOf(code)}`;
+          const at = next.findIndex((a) => a.id === id);
+          if (at < 0) next.push({ ...code, id, kind: 'code' });
+          else next[at] = { ...next[at], ...code };
+        }
+        return next;
+      });
+    };
     window.sendToAgent = (t, opts) => agent.send(t, [], opts);
     window.connChat = {
+      addCode,
       open: (chat) => { showChat(); return agent.open(chat); },
       // The spaces rail's Chats: back from whichever page is up.
       home: showChat,
@@ -637,6 +661,24 @@ export default function App() {
         if (!res?.error) dropDraft(stored);
         return res;
       },
+      /* The editor (conn-ide) has the chats in tabs. Closing one puts the chat
+         away: its agent stops, and it is in the history like any other. */
+      close: (key) => {
+        const chat = chatsRef.current.find((c) => c.key === key);
+        if (!chat) return undefined;
+        if (!chat.session) dropDraft(storageKeyOfRow(chatsRef.current, chat));
+        setDrafts(({ [key]: _gone, ...rest }) => rest);
+        return agent.removeChat({ key });
+      },
+      // Opened from there, it takes the place of a new chat nobody has used.
+      openTab: async (chat) => {
+        const at = chatsRef.current.find((c) => c.key === activeKeyRef.current);
+        const spare = at && !at.session && !at.items.length && !draftRef.current.text.trim() && !draftRef.current.attachments.length;
+        showChat();
+        const opened = await agent.open(chat);
+        if (spare && opened && opened !== at.key) window.connChat?.close(at.key);
+        return opened;
+      },
       rename: (chat, title) => {
         if (chat?.key) return agent.renameChat(chat.key, title);
         if (!chat?.id) return { error: 'That chat has not been saved yet.' };
@@ -645,10 +687,11 @@ export default function App() {
           .catch((e) => ({ error: e.message }));
       },
       settings: (at) => {
+        if (window.connIde?.settings) return window.connIde.settings(at);
         if (typeof at === 'string') return settingsModal.open(at);
         return settingsModal.get() === null ? settingsModal.open('appearance') : settingsModal.close();
       },
-      customize: (at) => marketplaceModal.open(typeof at === 'string' ? at : 'templates'),
+      customize: (at) => (window.connIde?.settings ? window.connIde.settings(at || 'apps') : marketplaceModal.open(typeof at === 'string' ? at : 'templates')),
       // Conn skills (phase 6): Marketplace › Skills at the Conn tab, the editor
       // on a new skill, or the oldest suggestion waiting for the person.
       skills: ({ create = false, review = false } = {}) => {
@@ -657,7 +700,7 @@ export default function App() {
       },
       // Usage, a modal over whatever is up, on one CLI's tab when a plan
       // meter in the rail asks for it.
-      usage: (id) => openUsage(typeof id === 'string' ? id : null),
+      usage: (id) => (window.connIde?.settings ? window.connIde.settings('usage') : openUsage(typeof id === 'string' ? id : null)),
       // What a pipeline run needs from the chats: start one off screen, send to
       // it, read it back.
       spawn: agent.spawn,
@@ -791,10 +834,6 @@ export default function App() {
   // own update is the card's (shell/UpdateCard.jsx).
   const AGENTS = ['claude', 'codex', 'cursor', 'grok', 'opencode', 'copilot'];
   useEffect(() => {
-    if (settings?.startup.checkUpdates) updates.check();
-  }, [settings?.startup.checkUpdates, updates.check]);
-
-  useEffect(() => {
     if (!settings?.startup.checkUpdates) return;
     const told = settings.notices || {};
 
@@ -926,15 +965,10 @@ export default function App() {
   const dialogs = useMemo(() => (
     <>
       <WhatsNewDialog release={whatsNew} onDismiss={dismissWhatsNew} />
-      <PipelineDialog />
-      <RoutineDialog />
-      <KeptChat />
+      {QUIET_DIALOGS}
       <UsageDialog providers={agent.providers} />
       <MarketplaceDialog catalog={catalog} provider={agent.provider} />
       <SettingsDialog settings={settings} set={set} reset={reset} agent={agent} updates={updates} />
-      <PipelinesDialog />
-      <TrustDialog />
-      <ScheduleDialog />
     </>
   ), [updates, whatsNew, dismissWhatsNew, agent, catalog, settings, set, reset]);
   const details = useMemo(() => (empty ? null : <SessionPanel agent={agent} dock top={14} />), [empty, agent]);
@@ -1415,9 +1449,10 @@ const sameMessage = (a, b) => a.item === b.item && a.who === b.who
 
 const BotMessage = memo(function BotMessage({ item, steps, who }) {
   const [hot, bind] = useMountOnHover();
-  if (isInternalAnswerArtifact(item.text)) return null;
+  const text = withoutAppDirectives(item.text);
+  if (isInternalAnswerArtifact(text) || (item.text && !text)) return null;
   const did = (steps || []).some((it) => it.kind === 'tool' || it.kind === 'agent' || it.kind === 'reasoning' || it.kind === 'perm');
-  const bubble = !WIDE_MARKDOWN.test(item.text || '');
+  const bubble = !WIDE_MARKDOWN.test(text || '');
   return (
     <div data-bot-message={item.id} className="conn-pop-bot relative flex flex-col gap-1" {...bind}>
       {who && <TurnHead who={who} at={item.at} />}
@@ -1425,7 +1460,7 @@ const BotMessage = memo(function BotMessage({ item, steps, who }) {
         <MessageContent
           data-bot-bubble={bubble || undefined}
           className={cn('text-[15px] leading-prose', bubble ? 'conn-bot-bubble max-w-[85%] rounded-[22px] px-[12px] py-[8px]' : 'w-full max-w-full')}>
-          <MessageResponse>{item.text}</MessageResponse>
+          <MessageResponse>{text}</MessageResponse>
         </MessageContent>
       </Message>
       {/* Held open at its height, so the next message never jumps when the
@@ -1433,7 +1468,7 @@ const BotMessage = memo(function BotMessage({ item, steps, who }) {
       <div className="-ml-2 flex h-6 items-center gap-0.5">
         {hot && (
           <span className="flex items-center gap-0.5 animate-in fade-in-0 duration-(--dur-fast)">
-            <CopyButton text={item.text} label="Copy" />
+            <CopyButton text={text} label="Copy" />
             {did && (
               <Button
                 variant="ghost"
@@ -2546,8 +2581,8 @@ function TurnErrorRow({ item, agent }) {
 
 function AssistantRow({ item }) {
   const [hot, bind] = useMountOnHover();
-  const text = useLiveText(item);
-  if (isInternalAnswerArtifact(text)) return null;
+  const text = withoutAppDirectives(useLiveText(item));
+  if (isInternalAnswerArtifact(text) || (item.text && !text)) return null;
   return (
     <Message from="assistant" aria-busy={item.streaming || undefined} className="conn-pop-bot relative w-full max-w-full" {...bind}>
       {/* No bubble: a long answer with code in it reads better at the full
@@ -2564,7 +2599,7 @@ function AssistantRow({ item }) {
       </MessageContent>
       {hot && !item.streaming && item.text && (
         <span className="absolute -top-1 right-0 rounded-md bg-sheet animate-in fade-in-0">
-          <CopyButton text={item.text} label="Copy" />
+          <CopyButton text={withoutAppDirectives(item.text)} label="Copy" />
         </span>
       )}
     </Message>

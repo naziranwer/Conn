@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import {
-  ArrowUpIcon, CameraIcon, CheckIcon, ChevronDownIcon, CornerDownLeftIcon, CrosshairIcon, EyeIcon, FileIcon,
+  ArrowUpIcon, CameraIcon, CheckIcon, ChevronDownIcon, CornerDownLeftIcon, CrosshairIcon, EyeIcon, FileCodeIcon, FileIcon,
   FolderIcon, GitBranchIcon, GitForkIcon, HandIcon, LoaderCircleIcon, MessageSquareIcon, MicIcon, MicOffIcon, PaletteIcon, PanelTopCloseIcon,
   PanelTopOpenIcon, PaperclipIcon, PencilIcon,
   PlugZapIcon, PlusIcon, RepeatIcon, SearchIcon, ShieldOffIcon, SquareIcon, XIcon, ZapIcon,
@@ -36,6 +36,7 @@ import { styleSize } from '@/lib/zoom';
 import { isEveryday } from '@/lib/use-for';
 import { branchNameError } from '../../../shared/branch-name';
 import { useProject, shortPath } from '../useProject';
+import { linesOf } from '../../../shared/attachments.js';
 import { fromBlob, fromPaths, sizeLabel, toAttachments } from '@/lib/attachments';
 import { runCommand } from '../../app.js';
 import { providerLabel, teammateById } from '../shell/teammates-store.js';
@@ -938,6 +939,23 @@ function Attachment({ item, onOpen, onRemove }) {
     );
   }
 
+  if (item.kind === 'code') {
+    return (
+      <Badge variant="secondary" data-code-chip className="gap-1 font-normal">
+        {open(
+          '',
+          <>
+            <FileCodeIcon className="size-3 opacity-70" />
+            <span className="max-w-[22ch] truncate">{item.name}</span>
+            <span className="text-muted-foreground">{linesOf(item)}</span>
+          </>,
+          `${item.path || item.name}${item.note ? ` — ${item.note}` : ' · click to see the lines'}`,
+        )}
+        {remove}
+      </Badge>
+    );
+  }
+
   const { hit } = item;
   return (
     <Badge variant="secondary" className="gap-1 font-normal">
@@ -1448,12 +1466,14 @@ export function Composer({
         <DropdownMenuItem onSelect={() => window.pickElement?.()}>
           <CrosshairIcon className="size-4 text-muted-foreground" />
           Point at an element
-          <span className="ml-auto font-mono text-muted-foreground text-xs">^⇧E</span>
+          <span className="ml-auto font-mono text-muted-foreground text-xs">{window.connIde?.chat ? '^⇧C' : '^⇧E'}</span>
         </DropdownMenuItem>
-        <DropdownMenuItem onSelect={() => window.conn.browser.action('screenshot', { fullPage: true })}>
-          <CameraIcon className="size-4 text-muted-foreground" />
-          Screenshot the page
-        </DropdownMenuItem>
+        {!window.connIde?.chat && (
+          <DropdownMenuItem onSelect={() => window.conn.browser.action('screenshot', { fullPage: true })}>
+            <CameraIcon className="size-4 text-muted-foreground" />
+            Screenshot the page
+          </DropdownMenuItem>
+        )}
         <DropdownMenuSeparator />
         <DropdownMenuItem disabled={agent.folderless} onSelect={() => window.connChat?.design()}>
           <PaletteIcon className="size-4 text-muted-foreground" />

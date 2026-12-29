@@ -1208,8 +1208,12 @@ export function useAgent() {
         endpoint: d.endpoint, binaryPath: d.binaryPath || null,
       });
       if (d.providers?.length) setProviders(d.providers);
+      // Another window can pick what chats start on (conn-ide has several). A
+      // chat that has begun, or was given a model of its own, stays on that.
+      const shown = chatsRef.current.find((c) => c.key === activeRef.current);
+      const follows = followsWindowProvider(shown);
       if (d.provider) {
-        setProvider(d.provider);
+        setProvider(follows ? d.provider : shown.provider || d.provider);
         // The chat on screen at first paint was built before main had said which
         // CLI it prefers. One that has said nothing yet still belongs to nobody,
         // so it follows; one with a transcript keeps what it has.
@@ -1224,7 +1228,7 @@ export function useAgent() {
       setModels(d.models);
       // Left empty when nothing has been chosen, so the picker says "Pick a
       // model" instead of naming one the main process never received.
-      setModel((cur) => cur || d.current || '');
+      setModel((cur) => (d.picked && follows ? '' : cur) || d.current || '');
     };
     conn().agent.models(activeRef.current).then(apply).catch(() => {});
     // The probe finishes after the first paint on a cold cache, and on that
@@ -1311,6 +1315,8 @@ export function useAgent() {
       // Said apart from the list, which leaves out a chat nobody has typed in,
       // because the welcome screen stands aside for a blank chat with no folder.
       activeProject: active?.project || null,
+      // Every one there is, for the editor's tabs of them (conn-ide).
+      open: chats.map((c) => c.key),
       // A chat nobody has typed in is not a chat yet.
       chats: chats.filter((c) => c.session || c.items.length).map((c) => ({
         key: c.key,
@@ -2000,7 +2006,12 @@ export function useAgent() {
       const next = rest.length ? rest : [blankChat(focusedProject.current, providerRef.current, startMode.current)];
       chatsGone(chatsRef.current.filter((c) => !next.includes(c)).map((c) => c.key));
       chatsRef.current = next;
-      setChats(next);
+      // Off the list as it is by then: with several closed at once, one put
+      // back from here would be another that is gone.
+      setChats((cur) => {
+        const left = cur.filter((c) => c.key !== key);
+        return left.length ? left : next;
+      });
       if (activeRef.current === key) {
         // The row that took its place, or the one above it if it was last.
         const land = next[Math.min(at, next.length - 1)];
