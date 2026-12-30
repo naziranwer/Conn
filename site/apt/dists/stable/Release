@@ -1,19 +1,19 @@
 Architectures: amd64
 Codename: stable
 Components: main
-Date: Tue, 29 Dec 2026 19:06:35 +0000
+Date: Wed, 30 Dec 2026 09:29:19 +0000
 Label: Conn
 Origin: Conn
 Suite: stable
 MD5Sum:
- 66698f864a638d13990e904d7b540826              996 main/binary-amd64/Packages
- 2d9c230ef8060674529fe869cc31671b              618 main/binary-amd64/Packages.gz
+ ac929673c67745536b8f2169c70262e3              996 main/binary-amd64/Packages
+ d124d2785b85635f68866c92ea59d8ac              621 main/binary-amd64/Packages.gz
 SHA1:
- 006f912ae337650357bc0bf05e9ec654c2df4410              996 main/binary-amd64/Packages
- 91e62499b437010b5de2b82050c26b7c5dd131a4              618 main/binary-amd64/Packages.gz
+ e3fd394d4a57e209128141a99deb853dbc3f8b1c              996 main/binary-amd64/Packages
+ e739a781df2c10bce6d40994d1a8c7e29a35080b              621 main/binary-amd64/Packages.gz
 SHA256:
- 241bb8991557f5e36f2100f6d630d6a827d8cdd2738c1d3a0f8becd2b9e56094              996 main/binary-amd64/Packages
- bcb7c29c2474d0bac177054efb255563ba598455017f5b7237a0dace7b948402              618 main/binary-amd64/Packages.gz
+ 76d99b8b4dae4dcc76c7d8bbb1dba1ffd82bc990f11213643eb0a0620d1bfb77              996 main/binary-amd64/Packages
+ 9256a2f0b4762c785ef7bf3962bb67307d5a228d05031ebe8d1a25562a27f033              621 main/binary-amd64/Packages.gz
 SHA512:
- 4fa2965b9975a6d04d96434fad76c5ba72b4ae1484322fe886406041df17294370dcb6a8170490f4422feac8f59ac3729f539384863e77589dfe04b55801cc09              996 main/binary-amd64/Packages
- 1644a297544dc5d9f4897022a5b576e8f5b1037f7f4ee2c62ccd7599ccc049e1034da94054421243061cd40e56bbe538bc46ab57b4b4bba1059f63850eda5fc1              618 main/binary-amd64/Packages.gz
+ 76c4cc6af3e48d3688681a5c1ffe67368284a3dea434008e8d69c3c9982092f9d664290dd923910b623469066f6188013639b8330d8de729650cf9687456eacf              996 main/binary-amd64/Packages
+ 38249d06b046444218c927dc4029cddb8fcc5bc85a4484e6a2f3413b1cd668945fb4f3b33337380abcb01d3166020a7be6f69a624665286326d8a5609e8c069e              621 main/binary-amd64/Packages.gz
